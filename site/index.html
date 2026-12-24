@@ -103,7 +103,7 @@
       (d.error ? " · " + d.error : "");
   }
   function loadLive(force) {
-    return fetch("/api/vlive" + (force ? "?force=1" : "")).then(function (r) { return r.json(); }).then(function (d) {
+    return fetch("/api/games?vlive=1" + (force ? "&force=1" : "")).then(function (r) { return r.json(); }).then(function (d) {
       if (!d.ok) throw new Error(d.error || "Live games did not load");
       liveData = d; renderLive();
     }).catch(function (e) {

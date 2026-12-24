@@ -1,14 +1,11 @@
 // Virtual games in play right now: live score, minute and the live prices that can
 // be booked. Cached for 15 s in the function so many open pages make one SportyBet read.
-import { guard } from "./_gate.js";
+// (Served from /api/games?vlive=1: the Hobby plan allows only 12 serverless functions.)
 import { fetchLive, normaliseLiveGame } from "./_card.js";
 
 let cache = { at: 0, games: [], error: null };
 
-export default async function handler(req, res) {
-  if (guard(req, res)) return;
-  res.setHeader("Cache-Control", "no-store");
-  const force = new URL(req.url, "http://x").searchParams.get("force") === "1";
+export async function liveGames(force) {
   if (Date.now() - cache.at > (force ? 8000 : 15000)) {
     try {
       const events = await fetchLive();
@@ -21,5 +18,5 @@ export default async function handler(req, res) {
       cache = { ...cache, at: Date.now() - 9000, error: String(e?.message || e) };
     }
   }
-  res.status(200).json({ ok: true, at: new Date(cache.at).toISOString(), count: cache.games.length, games: cache.games, error: cache.error });
+  return { ok: true, at: new Date(cache.at).toISOString(), count: cache.games.length, games: cache.games, error: cache.error };
 }
