@@ -6,6 +6,7 @@ import { store } from "./_store.js";
 import { recordPicks } from "./_screen.js";
 import { fetchCard, normalise, FOOTBALL_BASE } from "./_card.js";
 import { guard } from "./_gate.js";
+import { liveGames } from "./_vlive.js";
 import { touchHealth } from "./_health.js";
 import { isUpcoming, dropClashes } from "./_shape.js";
 
@@ -59,6 +60,10 @@ export default async function handler(req, res) {
 
   const started = Date.now();
   const url = new URL(req.url, "http://x");
+  if (url.searchParams.get("vlive") === "1") {
+    res.setHeader("Cache-Control", "no-store");
+    return res.status(200).json(await liveGames(url.searchParams.get("force") === "1"));
+  }
   if (url.searchParams.get("book") === "football") {
     const card = await fetchCard(FOOTBALL_BASE);
     let games = [];

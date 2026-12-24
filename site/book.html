@@ -80,7 +80,7 @@
   function liveOf(l) { return liveGames[l.eventId] || null; }
   function loadLiveScores() {
     if (!V.loadBook().some(function (l) { return l.kickoff && l.kickoff < Date.now() + 60000; })) return;
-    fetch("/api/vlive").then(function (r) { return r.json(); }).then(function (d) {
+    fetch("/api/games?vlive=1").then(function (r) { return r.json(); }).then(function (d) {
       if (!d || !d.ok) return;
       var m = {};
       (d.games || []).forEach(function (g) { m[g.eventId] = g; });
