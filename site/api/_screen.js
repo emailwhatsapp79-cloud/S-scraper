@@ -4,13 +4,15 @@ import { fetchEvent, scoreOf } from "./_card.js";
 import { sql, rowToGame } from "./_db.js";
 import { loadPrefs } from "./_vault.js";
 
+// Owner's bands (24 Dec): FT favourite from 1.50, other side 3.20+; HT favourite from 1.50,
+// other side ~2x (1.90+); FT double chance on the favourite 1.15-1.40, other side 1.90+.
 // Defaults match the browser DEFAULTS in core.js. The recorder reads the saved
 // bands from the vault so History's auto-picks and the Matches screen never
 // disagree; these are only the fallback when nothing has been saved yet.
 export const CFG = {
-  ft_fav_min: 1.50, ft_fav_max: 2.50, ft_dog_min: 3.70,
-  ft_dc_fav_min: 1.17, ft_dc_fav_max: 1.30, ft_dc_dog_min: 1.89,
-  ht_fav_min: 1.50, ht_fav_max: 3.50, ht_ratio_min: 1.70,
+  ft_fav_min: 1.50, ft_fav_max: 2.50, ft_dog_min: 3.20,
+  ft_dc_fav_min: 1.15, ft_dc_fav_max: 1.40, ft_dc_dog_min: 1.90,
+  ht_fav_min: 1.50, ht_fav_max: 3.50, ht_ratio_min: 1.90,
 };
 
 /** The saved bands merged over the defaults — the one screen everything uses. */
