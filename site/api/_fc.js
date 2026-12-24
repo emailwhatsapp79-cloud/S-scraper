@@ -3,6 +3,7 @@
 import { createHash, randomBytes, createCipheriv, createDecipheriv, createPublicKey, publicEncrypt, constants } from "crypto";
 import { fetchEvent, fetchEventChecked, FOOTBALL_BASE, BASE } from "./_card.js";
 import { sql } from "./_db.js";
+import { liveGames } from "./_vlive.js";
 
 export const HOST = "https://www.football.com";
 export const DAY_MS = 24 * 60 * 60 * 1000;
@@ -604,6 +605,21 @@ async function savedPrice(leg) {
   } catch { return null; }
 }
 
+/** Price of a virtual game that is in play, from the shared live list (one SportyBet read serves every leg). */
+async function livePrice(leg) {
+  try {
+    const sel = leg.selection;
+    if (!["1", "X", "2", "1X", "12", "X2"].includes(sel)) return null;
+    const d = await liveGames(false);
+    const g = (d.games || []).find((x) => x.eventId && x.eventId === leg.eventId);
+    const ref = g && g.selectionRefs && g.selectionRefs[sel];
+    const price = Number(g && g.prices && g.prices[sel]);
+    if (!ref || !(price > 1)) return null;
+    return { ...leg, eventId: g.eventId, sportId: SPORT_ID, marketId: ref.marketId, outcomeId: ref.outcomeId,
+      specifier: "", product: "1", price, probability: ref.probability || "", fromLive: true };
+  } catch { return null; }
+}
+
 export async function priceLeg(leg, book, opts = {}) {
   const sporty = book === "sporty";
   const label = sporty ? "SportyBet" : "Football.com";
@@ -615,6 +631,12 @@ export async function priceLeg(leg, book, opts = {}) {
   // A check that could not be made (SportyBet busy or rate-limited) is not the same as a
   // suspended market: the slip used to call every failed check "suspended".
   let couldNotCheck = false;
+  // A game in play: the shared live list answers for every leg with one read, which is
+  // what keeps a slip full of live games from tripping SportyBet's rate limit.
+  if (sporty && !tt && !eb && !score && !goal && !tennisLeg(leg) && leg.kickoff && Number(leg.kickoff) < Date.now() + 30000) {
+    const lp = await livePrice(leg);
+    if (lp) return lp;
+  }
   const get = async (extra) => {
     // A price check (quote) may use an answer up to 3 minutes old when SportyBet is busy;
     // placing needs one within a minute.
@@ -637,6 +659,9 @@ export async function priceLeg(leg, book, opts = {}) {
     // few minutes ago is good enough to show on the slip (placing still checks live).
     const saved = await savedPrice(leg);
     if (saved) return saved;
+  }
+  if (!q && sporty && !tt && !eb && !score && !tennisLeg(leg) && leg.kickoff && Date.now() - Number(leg.kickoff) > 36 * 60000) {
+    throw new Error(`${leg.home} v ${leg.away} has already finished. Take it off the slip.`);
   }
   if (!q && couldNotCheck) {
     throw Object.assign(new Error(`${leg.home} v ${leg.away} could not be checked right now (${label} is busy). Try again in a minute.`), { busy: true });
