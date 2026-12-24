@@ -801,6 +801,17 @@
     return box;
   }
 
+  // Half-time double chance: SportyBet's own prices (market 63) when we have them,
+  // else worked out from the half-time 1X2, the same way full-time "two chances" is.
+  function htDC(g) {
+    if (g.htdc && n(g.htdc.home_draw) != null) {
+      return { home_draw: n(g.htdc.home_draw), home_away: n(g.htdc.home_away), draw_away: n(g.htdc.draw_away) };
+    }
+    var h = g.ht ? [n(g.ht.home), n(g.ht.draw), n(g.ht.away)] : null;
+    if (!h || h.some(function (x) { return x == null; })) return null;
+    return { home_draw: combine(h[0], h[1]), home_away: combine(h[0], h[2]), draw_away: combine(h[1], h[2]), worked: true };
+  }
+
   function card(g, r, opts) {
     opts = opts || {};
     var picked = opts.picked || inBook(g.id);
@@ -853,6 +864,12 @@
         ["Draw", g.ht ? g.ht.draw : null, "draw"],
         ["Away", g.ht ? g.ht.away : null, "away"]
       ], r.fav, null));
+      var hd = htDC(g);
+      box.appendChild(market("Half-time two chances" + (hd && hd.worked ? " · worked out" : ""), [
+        ["Home or Draw", hd && hd.home_draw, "home"],
+        ["Home or Away", hd && hd.home_away, ""],
+        ["Draw or Away", hd && hd.draw_away, "away"]
+      ], r.fav, null));
       if (opts.checks) box.appendChild(checksBox(r));
     }
     return box;
@@ -889,6 +906,12 @@
       ["Home", g.ht ? g.ht.home : null, "home"],
       ["Draw", g.ht ? g.ht.draw : null, "draw"],
       ["Away", g.ht ? g.ht.away : null, "away"]
+    ], r.fav, null));
+    var hdc = htDC(g);
+    extra.appendChild(market("Half-time two chances" + (hdc && hdc.worked ? " · worked out" : ""), [
+      ["Home or Draw", hdc && hdc.home_draw, "home"],
+      ["Home or Away", hdc && hdc.home_away, ""],
+      ["Draw or Away", hdc && hdc.draw_away, "away"]
     ], r.fav, null));
     extra.appendChild(checksBox(r));
     box.appendChild(extra);

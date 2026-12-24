@@ -8,7 +8,7 @@ export const FOOTBALL_BASE = "https://www.football.com/api/ng/factsCenter";
 export const SPORT = "sr:sport:202120001";
 const UA = "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 " +
   "(KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36";
-const MARKET_IDS = "1,10,60";
+const MARKET_IDS = "1,10,60,63";
 
 export const LEAGUES = [
   ["sv:league:1", "England"],
@@ -229,7 +229,7 @@ export function normalise(ev) {
   }
   const ft = got.ft;
   if (!ft || ft.Home == null || ft.Draw == null || ft.Away == null) return null;
-  const dc = got.dc, ht = got.ht;
+  const dc = got.dc, ht = got.ht, htdc = got.htdc;
   const marketRefs = {};
   for (const m of ev.markets || []) {
     const slot = WANTED[m.desc];
@@ -252,6 +252,9 @@ export function normalise(ev) {
       ? { home_draw: dc["Home or Draw"], home_away: dc["Home or Away"], draw_away: dc["Draw or Away"] }
       : null,
     ht: ht && ht.Home != null ? { home: ht.Home, draw: ht.Draw, away: ht.Away } : null,
+    htdc: htdc && htdc["Home or Draw"] != null
+      ? { home_draw: htdc["Home or Draw"], home_away: htdc["Home or Away"], draw_away: htdc["Draw or Away"] }
+      : null,
     selectionRefs: {
       "1": marketRefs.ft?.Home || null,
       X: marketRefs.ft?.Draw || null,

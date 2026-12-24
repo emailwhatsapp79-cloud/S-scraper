@@ -3,17 +3,23 @@
 import { sql, logErr } from "./_db.js";
 import { leagueBucket } from "./_shape.js";
 
-const FIELDS = 17;
+const FIELDS = 20;
 
 let colsReady = false;
 async function ensureCols() {
   if (colsReady) return;
   try { await sql`ALTER TABLE games ADD COLUMN IF NOT EXISTS cs_json TEXT`; } catch { /* already there */ }
+  // Half-time double chance (1st Half - Double Chance, market 63), added 24 Dec.
+  // games_hist copies games column for column, so both get the same columns in the same order.
+  for (const c of ["htdc_1x", "htdc_12", "htdc_x2"]) {
+    try { await sql(`ALTER TABLE games ADD COLUMN IF NOT EXISTS ${c} REAL`); } catch { /* already there */ }
+  }
   // Finished games whose SportyBet game id was handed to a new match (virtual
   // leagues reuse ids). Kept here so the history isn't overwritten.
   try {
     await sql`CREATE TABLE IF NOT EXISTS games_hist (LIKE games INCLUDING DEFAULTS)`;
     await sql`CREATE UNIQUE INDEX IF NOT EXISTS games_hist_event ON games_hist (event_id)`;
+    for (const c of ["htdc_1x", "htdc_12", "htdc_x2"]) await sql(`ALTER TABLE games_hist ADD COLUMN IF NOT EXISTS ${c} REAL`);
   } catch (e) { logErr("games_hist", e); }
   colsReady = true;
 }
@@ -29,6 +35,7 @@ export async function store(games) {
     g.dc?.home_draw ?? null, g.dc?.home_away ?? null, g.dc?.draw_away ?? null,
     g.ht?.home ?? null, g.ht?.draw ?? null, g.ht?.away ?? null,
     g.cs ? JSON.stringify(g.cs) : null,
+    g.htdc?.home_draw ?? null, g.htdc?.home_away ?? null, g.htdc?.draw_away ?? null,
   ]);
 
   // A game id now pointing at a different match: archive the finished one
@@ -60,7 +67,8 @@ export async function store(games) {
     }).join(",");
     jobs.push(sql(
       `INSERT INTO games (game_id, event_id, home, away, league, kickoff, status,
-         ft_home, ft_draw, ft_away, dc_1x, dc_12, dc_x2, ht_home, ht_draw, ht_away, cs_json)
+         ft_home, ft_draw, ft_away, dc_1x, dc_12, dc_x2, ht_home, ht_draw, ht_away, cs_json,
+         htdc_1x, htdc_12, htdc_x2)
        VALUES ${values}
        ON CONFLICT (game_id) DO UPDATE SET
          event_id = COALESCE(EXCLUDED.event_id, games.event_id),
@@ -77,6 +85,7 @@ export async function store(games) {
          ht_draw = ${keep("ht_draw")},
          ht_away = ${keep("ht_away")},
          cs_json = ${keep("cs_json")},
+         htdc_1x = ${keep("htdc_1x")}, htdc_12 = ${keep("htdc_12")}, htdc_x2 = ${keep("htdc_x2")},
          r_hg = ${reset("r_hg")}, r_ag = ${reset("r_ag")},
          r_hthg = ${reset("r_hthg")}, r_htag = ${reset("r_htag")},
          r_status = ${reset("r_status")}, settled_at = ${reset("settled_at")},
