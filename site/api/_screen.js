@@ -80,6 +80,7 @@ async function ensure() {
     settled_at TIMESTAMPTZ
   )`;
   await sql`ALTER TABLE picks ADD COLUMN IF NOT EXISTS big_vs_big BOOLEAN`;
+  await sql`ALTER TABLE picks ADD COLUMN IF NOT EXISTS small_vs_small BOOLEAN`;
 }
 
 /** Record every matching game as an auto-pick. First sighting wins (odds kept). */
@@ -93,12 +94,12 @@ export async function recordPicks(games, opts = {}) {
     const p = match(g, cfg);
     if (!p) continue;
     rows.push([g.id, g.eventId || null, g.home, g.away, g.league || "",
-               g.kickoff || null, p.selection, p.label, p.price, !!g.bigVsBig]);
+               g.kickoff || null, p.selection, p.label, p.price, !!g.bigVsBig, !!g.smallVsSmall]);
   }
   if (!rows.length) return 0;
 
   // One bulk insert per 50 rows, not one round-trip per game — this was the poll's 504.
-  const F = 10;
+  const F = 11;
   let recorded = 0;
   for (let i = 0; i < rows.length; i += 50) {
     const chunk = rows.slice(i, i + 50);
@@ -107,7 +108,7 @@ export async function recordPicks(games, opts = {}) {
       return "(" + Array.from({ length: F }, (_, k) => `$${b + k + 1}`).join(",") + ")";
     }).join(",");
     const r = await sql(
-      `INSERT INTO picks (game_id, event_id, home, away, league, kickoff, selection, selection_label, price, big_vs_big)
+      `INSERT INTO picks (game_id, event_id, home, away, league, kickoff, selection, selection_label, price, big_vs_big, small_vs_small)
        VALUES ${values} ON CONFLICT (game_id) DO NOTHING RETURNING game_id`,
       chunk.flat());
     recorded += r.length;
@@ -163,6 +164,7 @@ export function shapePick(p) {
     ft: p.ft_home == null ? null : { home: p.ft_home, away: p.ft_away },
     won: p.won == null ? null : p.won === "yes",
     bigVsBig: p.big_vs_big === true,
+    smallVsSmall: p.small_vs_small === true,
     settledAt: p.settled_at,
   };
 }

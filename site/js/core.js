@@ -815,7 +815,7 @@
   function card(g, r, opts) {
     opts = opts || {};
     var picked = opts.picked || inBook(g.id);
-    var box = el("div", "game" + (r.verdict === "show" ? " match" : r.verdict === "hold" ? " hold" : "") + (r.verdict === "show" && g.bigVsBig ? " bigbig" : "") + (picked ? " picked" : ""));
+    var box = el("div", "game" + (r.verdict === "show" ? " match" : r.verdict === "hold" ? " hold" : "") + (r.verdict === "show" && g.bigVsBig ? " bigbig" : "") + (r.verdict === "show" && g.smallVsSmall ? " smallsmall" : "") + (picked ? " picked" : ""));
     var row = el("div", "row1");
     if (opts.n) row.appendChild(el("span", "idx", String(opts.n)));
     row.appendChild(el("span", "gid", g.id));
@@ -828,6 +828,7 @@
     meta.appendChild(tm);
     if (g.league) meta.appendChild(el("span", null, g.league));
     if (r.verdict === "show" && g.bigVsBig) meta.appendChild(el("span", "bigtag", "big v big"));
+    if (r.verdict === "show" && g.smallVsSmall) meta.appendChild(el("span", "smalltag", "small v small"));
     if (r.verdict === "hold") {
       var htHold = (r.checks || []).filter(function (c) { return c.name.indexOf("ht_") === 0; });
       var htFailed = htHold.some(function (c) { return !c.ok && !c.skip; });
@@ -877,7 +878,7 @@
   }
 
   function compactRow(g, r) {
-    var box = el("div", "game" + (r.verdict === "show" && g.bigVsBig ? " match bigbig" : ""));
+    var box = el("div", "game" + (r.verdict === "show" && g.bigVsBig ? " match bigbig" : r.verdict === "show" && g.smallVsSmall ? " match smallsmall" : ""));
     var row = el("div", "compact");
     var t = until(g.kickoff);
     var tm = el("div", "when " + t.cls, t.text || clock(g.kickoff));

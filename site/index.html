@@ -13,13 +13,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,600;0,9..40,700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/app.css?v=20261011f">
+<link rel="stylesheet" href="/css/app.css?v=20261224c">
 </head>
 <body>
 <main class="wrap">
   <div class="tabs" role="tablist">
-    <button class="tab on" type="button" id="tab-fc" data-tab="fc">Football.com</button>
-    <button class="tab" type="button" id="tab-match" data-tab="match">Matches</button>
+    <button class="tab on" type="button" id="tab-match" data-tab="match">SportyBet</button>
+    <button class="tab" type="button" id="tab-fc" data-tab="fc">Football.com</button>
   </div>
 
   <div id="pane">
@@ -35,14 +35,14 @@
     <p class="note" id="note"></p>
   </div>
 </main>
-<script src="/js/core.js?v=20261224b"></script>
+<script src="/js/core.js?v=20261224c"></script>
 <script>
 (function () {
   var V = window.VFS;
   V.injectChrome("matches", '<button class="gear-btn" id="refresh" type="button" aria-label="Refresh" title="Refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>');
   var league = { fc: "All", match: "All" };
   var data = { fc: null, match: null };
-  var tab = "fc";
+  var tab = "match";
 
   function showTab(name) {
     tab = name === "match" ? "match" : "fc";

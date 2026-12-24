@@ -228,6 +228,9 @@ p { text-wrap: pretty }
 /* Two big teams meeting among the selected games (owner's test): purple, not green. */
 .game.match.bigbig { background: linear-gradient(180deg, rgba(182, 140, 255, 0.20), var(--card) 42%); box-shadow: inset 0 0 0 1px rgba(182, 140, 255, 0.55) }
 .bigtag { color: #B68CFF; font-weight: 700 }
+/* Neither team big (owner's second test): blue. */
+.game.match.smallsmall { background: linear-gradient(180deg, rgba(90, 176, 255, 0.20), var(--card) 42%); box-shadow: inset 0 0 0 1px rgba(90, 176, 255, 0.55) }
+.smalltag { color: #5AB0FF; font-weight: 700 }
 .row1 { display: flex; align-items: flex-start; gap: 12px }
 .idx {
   flex: 0 0 auto;
