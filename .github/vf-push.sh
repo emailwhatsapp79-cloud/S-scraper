@@ -25,17 +25,17 @@ for lg in "1:England" "2:Spain" "3:Italy" "4:Germany" "5:France"; do
   for page in 1 2 3; do
     url="$SB/pcUpcomingEvents?sportId=$SPORT&tournamentId=sv%3Aleague%3A$id&marketId=$MK&option=2&timeline=168&pageSize=100&pageNum=$page"
     ok=0
-    for try in 1 2 3; do
+    for try in 1 2 3 4; do
       get "$url" > "$W/c.json" 2>"$W/err.txt" && [ "$(jq -r .bizCode "$W/c.json" 2>/dev/null)" = "10000" ] && { ok=1; break; }
-      echo "card $name p$page try $try: $(jq -r .bizCode "$W/c.json" 2>/dev/null) $(head -c 80 "$W/err.txt")"; sleep $((try * 4))
+      echo "card $name p$page try $try: $(jq -r .bizCode "$W/c.json" 2>/dev/null) $(head -c 80 "$W/err.txt")"; sleep $((try * 6))
     done
     [ "$ok" = 1 ] || break
     jq -c --arg f "$name" "$SLIM"'{fallback:$f,data:{tournaments:[.data.tournaments[]?|{categoryName,name,events:[.events[]?|slim]}]}}' "$W/c.json" >> "$W/cards.ndjson"
     echo "card $name p$page: $(jq '[.data.tournaments[]?.events[]?]|length' "$W/c.json") events"
     [ "$(jq '[.data.tournaments[]?.events[]?]|length' "$W/c.json")" -ge 100 ] || break
-    sleep 1.2
+    sleep 3
   done
-  sleep 1.2
+  sleep 3
 done
 
 echo '[]' > "$W/live.json"
