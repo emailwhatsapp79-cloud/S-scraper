@@ -597,7 +597,9 @@ export async function priceLeg(leg, book, opts = {}) {
   // suspended market: the slip used to call every failed check "suspended".
   let couldNotCheck = false;
   const get = async (extra) => {
-    const r = await fetchEventChecked(leg.eventId, extra, base);
+    // A price check (quote) may use an answer up to 3 minutes old when SportyBet is busy;
+    // placing needs one within a minute.
+    const r = await fetchEventChecked(leg.eventId, extra, base, { maxStaleMs: opts.keep ? 180000 : 60000 });
     if (r.failed) couldNotCheck = true;
     return r.ev;
   };

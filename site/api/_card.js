@@ -101,22 +101,45 @@ export async function fetchEvent(eventId, extra = {}, base = BASE) {
   }
 }
 
-/** Like fetchEvent, but says whether the answer is "SportyBet is busy / unreachable"
- *  (failed: true) or a real "no such market" (ev null, failed false). One quick retry
- *  when SportyBet answers with its rate limit (bizCode 19411). */
-export async function fetchEventChecked(eventId, extra = {}, base = BASE) {
+// Event reads are shared: every leg of a slip, every open page and the poller ask for the
+// same few games, and each separate request counts against SportyBet's rate limit
+// (bizCode 19411), which is what made the slip say "could not be checked". Answers are
+// kept 20 s and shared between concurrent callers; when SportyBet is busy the last good
+// answer is used if it is recent enough for what the caller is doing.
+const evCache = new Map();
+const evFlight = new Map();
+const EV_FRESH_MS = 20000;
+
+/** Like fetchEvent, but says whether an empty answer means "SportyBet is busy"
+ *  (failed: true) or a real "no such market" (ev null, failed false).
+ *  opts.maxStaleMs: when busy, accept an answer up to this old (stale: true in the result). */
+export async function fetchEventChecked(eventId, extra = {}, base = BASE, opts = {}) {
   if (!eventId) return { ev: null, failed: false };
-  for (let i = 0; i < 2; i++) {
-    try {
-      return { ev: await getJson("event", { eventId, marketId: MARKET_IDS, ...extra }, base), failed: false };
-    } catch (e) {
-      const msg = String(e?.message || e);
-      const busy = /19411|429|HTTP 5\d\d|fetch failed|timeout|ECONN|network|socket/i.test(msg);
-      if (busy && i === 0) { await new Promise((r) => setTimeout(r, 1300)); continue; }
-      return { ev: null, failed: busy };
+  const key = base + "|" + eventId + "|" + JSON.stringify(extra);
+  const hit = evCache.get(key);
+  // A game in play has prices that move in seconds: share its answer for 4 s only.
+  const inPlay = hit && /^(H1|H2|HT|LIVE)/i.test(String(hit.ev?.matchStatus || ""));
+  if (hit && Date.now() - hit.at < (inPlay ? 4000 : EV_FRESH_MS)) return { ev: hit.ev, failed: false };
+  if (evFlight.has(key)) return evFlight.get(key);
+  const run = (async () => {
+    const waits = [1200, 2500];
+    for (let i = 0; i <= waits.length; i++) {
+      try {
+        const ev = await getJson("event", { eventId, marketId: MARKET_IDS, ...extra }, base);
+        evCache.set(key, { ev, at: Date.now() });
+        if (evCache.size > 400) for (const k of evCache.keys()) { evCache.delete(k); if (evCache.size < 300) break; }
+        return { ev, failed: false };
+      } catch (e) {
+        const busy = /19411|429|HTTP 5\d\d|fetch failed|timeout|ECONN|network|socket/i.test(String(e?.message || e));
+        if (busy && i < waits.length) { await new Promise((r) => setTimeout(r, waits[i])); continue; }
+        if (busy && hit && opts.maxStaleMs && Date.now() - hit.at < opts.maxStaleMs) return { ev: hit.ev, failed: false, stale: true };
+        return { ev: null, failed: busy };
+      }
     }
-  }
-  return { ev: null, failed: true };
+    return { ev: null, failed: true };
+  })();
+  evFlight.set(key, run);
+  try { return await run; } finally { evFlight.delete(key); }
 }
 
 // A live event carries two copies of each market: the live one (product 1,
