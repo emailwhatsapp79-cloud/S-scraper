@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,600;0,9..40,700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/app.css?v=20261224e">
+<link rel="stylesheet" href="/css/app.css?v=20261224f">
 <style>
   .odds-meter { margin: 10px 0 12px; padding: 12px 14px; border-radius: var(--r); background: var(--card); box-shadow: var(--shadow) }
   .odds-meter b { display: block; font-size: 15px; font-weight: 700 }
@@ -73,6 +73,20 @@
         if (acct[key].gifts && acct[key].gifts.length && !giftId[key]) giftId[key] = acct[key].gifts[0].id;
       }).catch(function () {});
     })).then(function () { renderDraft(); });
+  }
+
+  // Live score and minute for slip legs that are in play (from /api/vlive).
+  var liveGames = {};
+  function liveOf(l) { return liveGames[l.eventId] || null; }
+  function loadLiveScores() {
+    if (!V.loadBook().some(function (l) { return l.kickoff && l.kickoff < Date.now() + 60000; })) return;
+    fetch("/api/vlive").then(function (r) { return r.json(); }).then(function (d) {
+      if (!d || !d.ok) return;
+      var m = {};
+      (d.games || []).forEach(function (g) { m[g.eventId] = g; });
+      liveGames = m;
+      renderDraft();
+    }).catch(function () {});
   }
 
   function renderDraft() {
@@ -296,6 +310,13 @@
       left.appendChild(V.el("div", "sel", l.label + " · " + Number(l.price).toFixed(2) +
         (l.blocked ? " · suspended" : "") +
         (l.kickoff ? " · " + V.clock(l.kickoff) : "")));
+      var lv = liveOf(l);
+      if (lv) {
+        var ln = V.el("div", "sel livenow", "");
+        ln.appendChild(V.el("b", "live-score", lv.score.replace(":", " - ")));
+        ln.appendChild(document.createTextNode(" · LIVE " + (String(lv.played).split(":")[0] || "0") + "' " + lv.status));
+        left.appendChild(ln);
+      }
       row.appendChild(left);
       var rm = V.el("button", "rm", "Remove");
       rm.addEventListener("click", function () {
@@ -493,6 +514,8 @@
   loadSlips(false);
   loadSlips(true);
   setInterval(function () { loadSlips(true); }, 60000);
+  loadLiveScores();
+  setInterval(loadLiveScores, 20000);
 })();
 </script>
 </body>

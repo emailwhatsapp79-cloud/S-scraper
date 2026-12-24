@@ -939,3 +939,5 @@ body.drawer-open { overflow: hidden }
 .live-b b { font-size: 14px }
 .live-b.on { background: var(--go, #3ddc84); color: #06210f; border-color: transparent }
 .live-b.off { opacity: .35; pointer-events: none }
+.livenow { color: #ff6b6b }
+.livenow .live-score { color: inherit; margin-right: 2px }
