@@ -37,6 +37,7 @@ export function rowToGame(r) {
     ft: { home: r.ft_home, draw: r.ft_draw, away: r.ft_away },
     dc: r.dc_1x == null ? null : { home_draw: r.dc_1x, home_away: r.dc_12, draw_away: r.dc_x2 },
     ht: r.ht_home == null ? null : { home: r.ht_home, draw: r.ht_draw, away: r.ht_away },
+    htdc: r.htdc_1x == null ? null : { home_draw: r.htdc_1x, home_away: r.htdc_12, draw_away: r.htdc_x2 },
     cs: parseCs(r.cs_json),
     firstSeen: r.first_seen,
     lastSeen: r.last_seen,

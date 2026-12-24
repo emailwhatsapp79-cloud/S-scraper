@@ -35,6 +35,7 @@ function merge(into, game, live) {
   }
   prev.dc = live ? (game.dc || prev.dc) : (prev.dc || game.dc);
   prev.ht = live ? (game.ht || prev.ht) : (prev.ht || game.ht);
+  prev.htdc = live ? (game.htdc || prev.htdc) : (prev.htdc || game.htdc);
   prev.league = game.league || prev.league;
 }
 
