@@ -81,16 +81,15 @@ export async function fetchCard(base = BASE) {
   return { events, errors };
 }
 
-export async function fetchLive() {
-  const results = await Promise.allSettled(LEAGUES.map(([tid, name]) =>
-    getJson("configurableLiveOrPrematchEvents", {
-      sportId: SPORT, tournamentId: tid, marketId: MARKET_IDS,
-      pageSize: "100", pageNum: "1",
-    }).then((data) => collect(data).map((ev) => ({ ...ev, _league: name }))),
-  ));
-  const events = [];
-  for (const r of results) if (r.status === "fulfilled") events.push(...r.value);
-  return events;
+// One request returns every virtual league in play (asking once per league returned the
+// same games five times, labelled with the wrong league, and used 5x the rate limit).
+export async function fetchLive(base = BASE) {
+  const data = await getJson("configurableLiveOrPrematchEvents", {
+    sportId: SPORT, tournamentId: LEAGUES[0][0], marketId: MARKET_IDS,
+    pageSize: "100", pageNum: "1",
+  }, base);
+  const seen = new Set();
+  return collect(data).filter((ev) => { const k = ev.eventId || ev.gameId; if (seen.has(k)) return false; seen.add(k); return true; });
 }
 
 export async function fetchEvent(eventId, extra = {}, base = BASE) {
@@ -236,6 +235,42 @@ function refs(market) {
     };
   }
   return by;
+}
+
+/** A game in play: live score, minute and the live (product 1) prices that can be booked now. */
+export function normaliseLiveGame(ev) {
+  if ((ev.sport || {}).id !== SPORT) return null;
+  if (isUpcoming(ev.matchStatus, ev.estimateStartTime)) return null;
+  if (/^(end|finish|closed|cancel)/i.test(String(ev.matchStatus || ""))) return null;
+  const slots = {};
+  for (const m of ev.markets || []) {
+    const slot = WANTED[m.desc];
+    if (slot === "ft" || slot === "dc") (slots[slot] = slots[slot] || []).push(m);
+  }
+  const open = (m) => m && Number(m.status) === 0 && Number(m.product) === 1;
+  const ref = (m, desc) => {
+    if (!open(m)) return null;
+    const o = (m.outcomes || []).find((x) => x.desc === desc);
+    const odds = parseFloat(o && o.odds);
+    if (!o || !(odds > 1) || o.isActive === 0) return null;
+    return { odds, marketId: String(m.id), outcomeId: String(o.id || o.outcomeId || ""), probability: o.probability != null ? String(o.probability) : "" };
+  };
+  const ft = slots.ft ? pickMarket(slots.ft) : null, dc = slots.dc ? pickMarket(slots.dc) : null;
+  const R = { "1": ref(ft, "Home"), X: ref(ft, "Draw"), "2": ref(ft, "Away"),
+    "1X": ref(dc, "Home or Draw"), "12": ref(dc, "Home or Away"), X2: ref(dc, "Draw or Away") };
+  const sc = scoreOf(ev) || {};
+  return {
+    id: String(ev.gameId), eventId: ev.eventId || null,
+    home: ev.homeTeamName || "?", away: ev.awayTeamName || "?",
+    // The feed returns every league on each league's query, so the label comes from the event itself.
+    league: [((ev.sport || {}).category || {}).name, (((ev.sport || {}).category || {}).tournament || {}).name].filter(Boolean).join(" · ") || ev._league || "",
+    kickoff: ev.estimateStartTime || null,
+    status: ev.matchStatus || "", played: ev.playedSeconds || "",
+    score: sc.ftHome != null ? sc.ftHome + ":" + sc.ftAway : "0:0",
+    prices: Object.fromEntries(Object.entries(R).map(([k, v]) => [k, v ? v.odds : null])),
+    selectionRefs: Object.fromEntries(Object.entries(R).map(([k, v]) => [k, v ? { marketId: v.marketId, outcomeId: v.outcomeId, probability: v.probability } : null])),
+    open: Object.values(R).some(Boolean),
+  };
 }
 
 export function normalise(ev) {

@@ -13,12 +13,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,600;0,9..40,700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/app.css?v=20261224c">
+<link rel="stylesheet" href="/css/app.css?v=20261224e">
 </head>
 <body>
 <main class="wrap">
   <div class="tabs" role="tablist">
     <button class="tab on" type="button" id="tab-match" data-tab="match">SportyBet</button>
+    <button class="tab" type="button" id="tab-live" data-tab="live">Live</button>
     <button class="tab" type="button" id="tab-fc" data-tab="fc">Football.com</button>
   </div>
 
@@ -35,20 +36,95 @@
     <p class="note" id="note"></p>
   </div>
 </main>
-<script src="/js/core.js?v=20261224d"></script>
+<script src="/js/core.js?v=20261224e"></script>
 <script>
 (function () {
   var V = window.VFS;
   V.injectChrome("matches", '<button class="gear-btn" id="refresh" type="button" aria-label="Refresh" title="Refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>');
-  var league = { fc: "All", match: "All" };
+  var league = { fc: "All", match: "All", live: "All" };
   var data = { fc: null, match: null };
   var tab = "match";
 
+  // ---- Live tab: games in play, live score and the live prices that can be booked now
+  var liveData = null, liveTimer = null;
+  var LIVE_BTNS = [["1", "Home"], ["X", "Draw"], ["2", "Away"], ["1X", "Home or Draw"], ["12", "Home or Away"], ["X2", "Draw or Away"]];
+  function legOn(g, sel) {
+    return V.loadBook().some(function (l) { return l.id === g.id && l.selection === sel; });
+  }
+  function renderLive() {
+    if (tab !== "live") return;
+    document.getElementById("stats").hidden = true;
+    var d = liveData, out = document.getElementById("out"), box = document.getElementById("chips");
+    out.textContent = ""; box.textContent = "";
+    if (!d) return;
+    var games = (d.games || []).filter(function (g) { return g.open; });
+    var counts = { All: games.length };
+    games.forEach(function (g) { var k = V.leagueKey(g); counts[k] = (counts[k] || 0) + 1; });
+    ["All", "England", "Spain", "Italy", "Germany", "France"].forEach(function (name) {
+      if (name !== "All" && !counts[name]) return;
+      var b = V.el("button", "chip" + (league.live === name ? " on" : ""), name + " " + (counts[name] || 0));
+      b.addEventListener("click", function () { league.live = name; renderLive(); });
+      box.appendChild(b);
+    });
+    var shown = games.filter(function (g) { return league.live === "All" || V.leagueKey(g) === league.live; });
+    if (!shown.length) {
+      var e = V.el("div", "empty");
+      e.innerHTML = "<b>No live games with open prices right now.</b><br>" + (d.error ? d.error : "Next round starts within a few minutes.");
+      out.appendChild(e);
+    }
+    shown.forEach(function (g) {
+      var card = V.el("div", "game livecard");
+      var head = V.el("div", "live-head");
+      head.appendChild(V.el("span", "live-lg", g.league.replace(" · Virtual", "")));
+      head.appendChild(V.el("span", "live-min", (String(g.played).split(":")[0] || "0") + "' · " + g.status));
+      card.appendChild(head);
+      var teams = V.el("div", "live-teams");
+      teams.appendChild(V.el("span", "", g.home));
+      teams.appendChild(V.el("b", "live-score", g.score.replace(":", " - ")));
+      teams.appendChild(V.el("span", "", g.away));
+      card.appendChild(teams);
+      var row = V.el("div", "live-px");
+      LIVE_BTNS.forEach(function (x) {
+        var p = g.prices[x[0]];
+        var b = V.el("button", "live-b" + (p ? "" : " off") + (legOn(g, x[0]) ? " on" : ""), "");
+        b.type = "button";
+        b.appendChild(V.el("small", "", x[0]));
+        b.appendChild(V.el("b", "", p ? Number(p).toFixed(2) : "—"));
+        if (p) b.addEventListener("click", function () {
+          V.bookChecked(V.makePick(g, x[0], p, x[1]));
+          renderLive(); V.paintSlip();
+        });
+        row.appendChild(b);
+      });
+      card.appendChild(row);
+      out.appendChild(card);
+    });
+    document.getElementById("note").textContent = "Live · " + games.length + " games in play · prices re-checked when you tap" +
+      (d.error ? " · " + d.error : "");
+  }
+  function loadLive(force) {
+    return fetch("/api/vlive" + (force ? "?force=1" : "")).then(function (r) { return r.json(); }).then(function (d) {
+      if (!d.ok) throw new Error(d.error || "Live games did not load");
+      liveData = d; renderLive();
+    }).catch(function (e) {
+      if (tab === "live") document.getElementById("out").innerHTML = '<p class="err">' + e.message + "</p>";
+    });
+  }
+
   function showTab(name) {
-    tab = name === "match" ? "match" : "fc";
+    tab = name === "match" ? "match" : name === "live" ? "live" : "fc";
     document.getElementById("tab-fc").classList.toggle("on", tab === "fc");
     document.getElementById("tab-match").classList.toggle("on", tab === "match");
+    document.getElementById("tab-live").classList.toggle("on", tab === "live");
     try { sessionStorage.setItem("vfs_tab", tab); } catch (e) {}
+    clearInterval(liveTimer);
+    if (tab === "live") {
+      document.getElementById("out").innerHTML = '<div class="skel"></div><div class="skel"></div><div class="skel"></div>';
+      document.getElementById("stats").hidden = true;
+      loadLive(false);
+      liveTimer = setInterval(function () { loadLive(false); }, 20000);
+      return;
+    }
     if (!data[tab]) {
       document.getElementById("out").innerHTML = '<div class="skel"></div><div class="skel"></div><div class="skel"></div>';
       load(false, false);
@@ -57,10 +133,11 @@
 
   document.getElementById("tab-fc").addEventListener("click", function () { showTab("fc"); });
   document.getElementById("tab-match").addEventListener("click", function () { showTab("match"); });
+  document.getElementById("tab-live").addEventListener("click", function () { showTab("live"); });
   try {
     var saved = sessionStorage.getItem("vfs_tab");
     if (saved === "book") saved = "fc";
-    if (saved === "match" || saved === "fc") tab = saved;
+    if (saved === "match" || saved === "fc" || saved === "live") tab = saved;
   } catch (e) {}
   showTab(tab);
 
@@ -146,9 +223,10 @@
     }).then(function () { if (btn) btn.disabled = false; });
   }
 
-  document.getElementById("refresh").addEventListener("click", function () { load(false, true); });
-  window.addEventListener("vfs-ready", function () { if (data[tab]) render(); });
-  setInterval(function () { load(true, false); }, 180000);
+  document.getElementById("refresh").addEventListener("click", function () { if (tab === "live") loadLive(true); else load(false, true); });
+  window.addEventListener("vfs-ready", function () { if (tab === "live") renderLive(); else if (data[tab]) render(); });
+  window.addEventListener("vfs-book", function () { if (tab === "live") renderLive(); });
+  setInterval(function () { if (tab !== "live") load(true, false); }, 180000);
 })();
 </script>
 </body>
