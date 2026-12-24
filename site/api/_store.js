@@ -46,7 +46,7 @@ export async function store(games) {
       SELECT g.* FROM games g
       JOIN unnest(${rows.map((r) => String(r[0]))}::text[], ${rows.map((r) => r[1])}::text[]) AS n(gid, ev)
         ON g.game_id = n.gid
-      WHERE n.ev IS NOT NULL AND g.event_id IS DISTINCT FROM n.ev AND g.r_status IS NOT NULL
+      WHERE n.ev IS NOT NULL AND g.event_id IS DISTINCT FROM n.ev
       ON CONFLICT DO NOTHING`;
   } catch (e) { logErr("archive reused ids", e); }
 

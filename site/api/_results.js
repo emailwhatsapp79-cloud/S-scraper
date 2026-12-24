@@ -1,21 +1,38 @@
 // Whole-card results. Settles finished games in the games table (not just
 // picks), so any band set can be backtested over real outcomes.
 import { sql } from "./_db.js";
-import { fetchEvent, scoreOf } from "./_card.js";
+import { fetchEvent, fetchEventChecked, scoreOf } from "./_card.js";
 
-/** Fetch and store results for finished games that don't have one yet. */
-export async function settleGames(limit = 80) {
+/** Fetch and store results for finished games that don't have one yet.
+ *  A virtual match takes about 30 real minutes, so only games that kicked off 31+ minutes
+ *  ago can be over; the newest of those go first (the old backlog can't be settled any more
+ *  and used to block the queue when it was taken oldest-first). */
+export async function settleGames(limit = 80, windowMs = 6 * 3600 * 1000, gapMs = 1200, budgetMs = 14000) {
+  const t0 = Date.now();
   const now = Date.now();
   const due = await sql`
     SELECT game_id, event_id FROM games
     WHERE r_status IS NULL AND event_id IS NOT NULL
-      AND kickoff IS NOT NULL AND kickoff < ${now - 90000}
-    ORDER BY kickoff ASC LIMIT ${limit}`;
+      AND kickoff IS NOT NULL AND kickoff < ${now - 31 * 60000}
+      AND kickoff > ${now - windowMs}
+    ORDER BY kickoff DESC LIMIT ${limit}`;
   if (!due.length) return { checked: 0, settled: 0 };
 
-  const snaps = await Promise.all(
-    due.map((g) => fetchEvent(g.event_id).then(scoreOf).catch(() => null))
-  );
+  // Gently: SportyBet's rate limit (bizCode 19411) trips after only a handful of quick
+  // requests, and it also blocked the page and the slip when this asked for 60 at once.
+  // One at a time with a pause, newest first, and stop the moment it says it is busy.
+  const snaps = [];
+  let stopped = false;
+  for (let i = 0; i < due.length; i++) {
+    if (Date.now() - t0 > budgetMs) stopped = true;   // stay inside the function time limit
+    if (stopped) { snaps.push(null); continue; }
+    try {
+      const r = await fetchEventChecked(due[i].event_id);
+      if (r.failed) stopped = true;
+      snaps.push(scoreOf(r.ev));
+    } catch { snaps.push(null); }
+    if (i + 1 < due.length && !stopped) await new Promise((r) => setTimeout(r, gapMs));
+  }
 
   let settled = 0;
   for (let i = 0; i < due.length; i++) {

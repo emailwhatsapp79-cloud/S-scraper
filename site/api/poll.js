@@ -47,7 +47,7 @@ async function vfHeartbeat() {
     } catch (e) { logErr("vf.live", e); }
   }
   if (Date.now() < budget - 4000) {
-    try { settled = await settleGames(60); }
+    try { settled = await settleGames(60, undefined, undefined, Math.max(3000, budget - Date.now() - 4000)); }
     catch (e) { logErr("vf.settle", e); settled = { error: String(e?.message || e) }; }
   }
   let pack = null;
