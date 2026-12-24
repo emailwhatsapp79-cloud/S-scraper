@@ -1,7 +1,7 @@
 // Football.com account: one login, place a vFootball slip, gone after a day.
 // The password is hashed in memory for the login call and never stored.
 import { createHash, randomBytes, createCipheriv, createDecipheriv, createPublicKey, publicEncrypt, constants } from "crypto";
-import { fetchEvent, FOOTBALL_BASE, BASE } from "./_card.js";
+import { fetchEvent, fetchEventChecked, FOOTBALL_BASE, BASE } from "./_card.js";
 
 export const HOST = "https://www.football.com";
 export const DAY_MS = 24 * 60 * 60 * 1000;
@@ -593,15 +593,26 @@ export async function priceLeg(leg, book, opts = {}) {
   const eb = leg.sport === "eb";
   const tt = !score && !eb && (isTableLeg(leg) || leg.sport === "tn");
   const goal = !score && !eb && !tt && /^(1)?(H|A)?(O|U)\d+(\.\d+)?$/.test(String(leg.selection || ""));
-  let ev = await fetchEvent(leg.eventId, eb ? { marketId: "219" } : tt ? { marketId: "186" } : score ? { marketId: "199" } : goal ? { marketId: "18,19,20,68,69,70" } : {}, base);
+  // A check that could not be made (SportyBet busy or rate-limited) is not the same as a
+  // suspended market: the slip used to call every failed check "suspended".
+  let couldNotCheck = false;
+  const get = async (extra) => {
+    const r = await fetchEventChecked(leg.eventId, extra, base);
+    if (r.failed) couldNotCheck = true;
+    return r.ev;
+  };
+  let ev = await get(eb ? { marketId: "219" } : tt ? { marketId: "186" } : score ? { marketId: "199" } : goal ? { marketId: "18,19,20,68,69,70" } : {});
   let q = quote(ev, leg.selection, { outcomeId: leg.outcomeId, sport: leg.sport });
   if (!q && sporty && score) {
-    ev = await fetchEvent(leg.eventId, { marketId: "199" }, base);
+    ev = await get({ marketId: "199" });
     q = quote(ev, leg.selection, { outcomeId: leg.outcomeId, sport: leg.sport });
   }
   if (!q && sporty && !tt && !eb && !score && (leg.selection === "1" || leg.selection === "2")) {
-    ev = await fetchEvent(leg.eventId, { marketId: "186" }, base);
+    ev = await get({ marketId: "186" });
     q = quote(ev, leg.selection, { outcomeId: leg.outcomeId, sport: leg.sport });
+  }
+  if (!q && couldNotCheck) {
+    throw Object.assign(new Error(`${leg.home} v ${leg.away} could not be checked right now (${label} is busy). Try again in a minute.`), { busy: true });
   }
   if (!q) {
     throw new Error(`${leg.home} v ${leg.away} is suspended or not open. Take it off the slip.`);
@@ -639,7 +650,7 @@ export async function quoteLegs(legs, book) {
         sportId: q.sportId,
       });
     } catch (e) {
-      out.push({ error: String(e?.message || e) });
+      out.push({ error: String(e?.message || e), busy: !!e?.busy });
     }
   }
   return out;

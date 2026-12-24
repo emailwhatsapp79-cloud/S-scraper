@@ -102,6 +102,24 @@ export async function fetchEvent(eventId, extra = {}, base = BASE) {
   }
 }
 
+/** Like fetchEvent, but says whether the answer is "SportyBet is busy / unreachable"
+ *  (failed: true) or a real "no such market" (ev null, failed false). One quick retry
+ *  when SportyBet answers with its rate limit (bizCode 19411). */
+export async function fetchEventChecked(eventId, extra = {}, base = BASE) {
+  if (!eventId) return { ev: null, failed: false };
+  for (let i = 0; i < 2; i++) {
+    try {
+      return { ev: await getJson("event", { eventId, marketId: MARKET_IDS, ...extra }, base), failed: false };
+    } catch (e) {
+      const msg = String(e?.message || e);
+      const busy = /19411|429|HTTP 5\d\d|fetch failed|timeout|ECONN|network|socket/i.test(msg);
+      if (busy && i === 0) { await new Promise((r) => setTimeout(r, 1300)); continue; }
+      return { ev: null, failed: busy };
+    }
+  }
+  return { ev: null, failed: true };
+}
+
 // A live event carries two copies of each market: the live one (product 1,
 // status 0, an availableScore and a fresh lastOddsChangeTime) and a frozen
 // pre-match copy (product 3). Pick the live copy — freshest odds win — so the

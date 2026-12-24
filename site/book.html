@@ -35,7 +35,7 @@
     <div class="skel"></div>
   </div>
 </main>
-<script src="/js/core.js?v=20261224c"></script>
+<script src="/js/core.js?v=20261224d"></script>
 <script>
 (function () {
   var V = window.VFS;
@@ -204,6 +204,11 @@
         var bits = [];
         var next = j.legs.map(function (l, i) {
           var q = (d.legs || [])[i] || {};
+          if (q.error && q.busy) {
+            // SportyBet was busy, so we could not look: that is not "suspended".
+            bits.push("could not check " + (l.home || "a game") + " right now");
+            return Object.assign({}, l, { blocked: "" });
+          }
           if (q.error) {
             bits.push((l.home || "Game") + " is suspended");
             return Object.assign({}, l, { blocked: q.error });
