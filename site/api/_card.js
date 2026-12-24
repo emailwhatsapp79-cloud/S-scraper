@@ -260,7 +260,8 @@ function refs(market) {
   return by;
 }
 
-/** A game in play: live score, minute and the live (product 1) prices that can be booked now. */
+/** A game in play, in the same shape as a card game (ft / dc / ht / htdc prices, selectionRefs),
+ *  with the live score and minute. Only prices that are open to bet right now are filled in. */
 export function normaliseLiveGame(ev) {
   if ((ev.sport || {}).id !== SPORT) return null;
   if (isUpcoming(ev.matchStatus, ev.estimateStartTime)) return null;
@@ -268,7 +269,7 @@ export function normaliseLiveGame(ev) {
   const slots = {};
   for (const m of ev.markets || []) {
     const slot = WANTED[m.desc];
-    if (slot === "ft" || slot === "dc") (slots[slot] = slots[slot] || []).push(m);
+    if (slot) (slots[slot] = slots[slot] || []).push(m);
   }
   const open = (m) => m && Number(m.status) === 0 && Number(m.product) === 1;
   const ref = (m, desc) => {
@@ -278,18 +279,28 @@ export function normaliseLiveGame(ev) {
     if (!o || !(odds > 1) || o.isActive === 0) return null;
     return { odds, marketId: String(m.id), outcomeId: String(o.id || o.outcomeId || ""), probability: o.probability != null ? String(o.probability) : "" };
   };
-  const ft = slots.ft ? pickMarket(slots.ft) : null, dc = slots.dc ? pickMarket(slots.dc) : null;
+  const mk = (slot) => (slots[slot] ? pickMarket(slots[slot]) : null);
+  const ft = mk("ft"), dc = mk("dc"), ht = mk("ht"), htdc = mk("htdc");
   const R = { "1": ref(ft, "Home"), X: ref(ft, "Draw"), "2": ref(ft, "Away"),
     "1X": ref(dc, "Home or Draw"), "12": ref(dc, "Home or Away"), X2: ref(dc, "Draw or Away") };
+  const H = { home: ref(ht, "Home"), draw: ref(ht, "Draw"), away: ref(ht, "Away") };
+  const HD = { home_draw: ref(htdc, "Home or Draw"), home_away: ref(htdc, "Home or Away"), draw_away: ref(htdc, "Draw or Away") };
+  const o = (r) => (r ? r.odds : null);
   const sc = scoreOf(ev) || {};
+  const cat = (ev.sport || {}).category || {};
   return {
     id: String(ev.gameId), eventId: ev.eventId || null,
     home: ev.homeTeamName || "?", away: ev.awayTeamName || "?",
     // The feed returns every league on each league's query, so the label comes from the event itself.
-    league: [((ev.sport || {}).category || {}).name, (((ev.sport || {}).category || {}).tournament || {}).name].filter(Boolean).join(" · ") || ev._league || "",
+    league: [cat.name, (cat.tournament || {}).name].filter(Boolean).join(" · ") || ev._league || "",
     kickoff: ev.estimateStartTime || null,
     status: ev.matchStatus || "", played: ev.playedSeconds || "",
     score: sc.ftHome != null ? sc.ftHome + ":" + sc.ftAway : "0:0",
+    live: true,
+    ft: { home: o(R["1"]), draw: o(R.X), away: o(R["2"]) },
+    dc: R["1X"] || R["12"] || R.X2 ? { home_draw: o(R["1X"]), home_away: o(R["12"]), draw_away: o(R.X2) } : null,
+    ht: H.home || H.draw || H.away ? { home: o(H.home), draw: o(H.draw), away: o(H.away) } : null,
+    htdc: HD.home_draw || HD.home_away || HD.draw_away ? { home_draw: o(HD.home_draw), home_away: o(HD.home_away), draw_away: o(HD.draw_away) } : null,
     prices: Object.fromEntries(Object.entries(R).map(([k, v]) => [k, v ? v.odds : null])),
     selectionRefs: Object.fromEntries(Object.entries(R).map(([k, v]) => [k, v ? { marketId: v.marketId, outcomeId: v.outcomeId, probability: v.probability } : null])),
     open: Object.values(R).some(Boolean),
