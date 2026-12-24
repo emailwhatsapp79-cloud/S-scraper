@@ -1,0 +1,14 @@
+# One-off run of the vFootball collector to read its log (the looping workflow only shows its log when it ends).
+name: vf-probe
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  once:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash .github/vf-push.sh 12
