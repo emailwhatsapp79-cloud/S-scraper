@@ -48,13 +48,17 @@ export async function bigTeams() {
   return big;
 }
 
-/** Marks each game {bigVsBig: true} when both teams are big. Never throws. */
+/** Marks each game {bigVsBig} when both teams are big and {smallVsSmall} when neither is. Never throws. */
 export async function tagBigVsBig(games) {
   try {
     const big = await bigTeams();
     for (const g of games || []) {
-      g.bigVsBig = !!g.league && /virtual/i.test(g.league) && big.has(key(g.league, g.home)) && big.has(key(g.league, g.away));
+      const virtual = !!g.league && /virtual/i.test(g.league) && big.size > 0;
+      const h = virtual && big.has(key(g.league, g.home));
+      const a = virtual && big.has(key(g.league, g.away));
+      g.bigVsBig = h && a;
+      g.smallVsSmall = virtual && !h && !a;
     }
-  } catch { /* the flag is optional */ }
+  } catch { /* the flags are optional */ }
   return games;
 }

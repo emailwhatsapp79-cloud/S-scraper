@@ -6,9 +6,17 @@ import { store } from "./_store.js";
 import { recordPicks } from "./_screen.js";
 import { fetchCard, normalise, FOOTBALL_BASE } from "./_card.js";
 import { guard } from "./_gate.js";
+import { touchHealth } from "./_health.js";
 import { isUpcoming, dropClashes } from "./_shape.js";
 
-const CACHE_MS = 120000;
+// SportyBet answers "rate limit" (bizCode 19411) when it is asked too often, and the page
+// then showed 0 games. So: reads are cached for 5 minutes (a forced refresh waits 45 s),
+// a rate limit is remembered for 5 minutes, and while the live feed is unavailable the
+// last saved card (up to 6 hours old) is shown, marked as saved prices.
+const CACHE_MS = 300000;
+const FORCE_MIN_MS = 45000;
+const BACKOFF_MS = 5 * 60 * 1000;
+const STALE_MS = 6 * 60 * 60 * 1000;
 
 function keyOf(g) {
   return g.eventId || g.id;
@@ -63,6 +71,7 @@ export default async function handler(req, res) {
     }
     games = dropClashes(games).filter((g) => g.upcoming);
     games.sort((a, b) => (Number(a.kickoff) || Infinity) - (Number(b.kickoff) || Infinity));
+    await tagBigVsBig(games);
     res.setHeader("Cache-Control", "no-store");
     return res.status(200).json({
       ok: true,
@@ -99,28 +108,64 @@ export default async function handler(req, res) {
 
   const newest = storedRows.reduce((t, r) => Math.max(t, seenMs(r)), 0);
   const age = newest ? Date.now() - newest : Infinity;
-  const cached = !force && storedRows.length > 0 && age < CACHE_MS;
+  const cached = storedRows.length > 0 && age < (force ? FORCE_MIN_MS : CACHE_MS);
+  let limitedAt = 0;
+  try {
+    const h = await sql`SELECT at FROM health WHERE k = 'vf_limited'`;
+    limitedAt = h[0]?.at ? new Date(h[0].at).getTime() : 0;
+  } catch { /* no health table yet */ }
+  const backingOff = Date.now() - limitedAt < BACKOFF_MS;
 
   const byId = new Map();
   const fresh = [];
   let feedErrors = [];
+  let stale = false, staleMins = 0;
 
   if (cached) {
     for (const row of storedRows) merge(byId, rowToGame(row), false);
   } else {
-    const card = await Promise.allSettled([fetchCard()]).then((r) => r[0]);
-    if (card.status === "fulfilled") {
-      feedErrors = card.value.errors || [];
-      for (const ev of card.value.events) {
-        const g = normalise(ev);
-        if (g) { merge(byId, g, true); fresh.push(g); }
+    if (!backingOff) {
+      const card = await Promise.allSettled([fetchCard()]).then((r) => r[0]);
+      if (card.status === "fulfilled") {
+        feedErrors = card.value.errors || [];
+        for (const ev of card.value.events) {
+          const g = normalise(ev);
+          if (g) { merge(byId, g, true); fresh.push(g); }
+        }
+      } else {
+        feedErrors = [String(card.reason?.message || card.reason)];
+      }
+      if (!fresh.length && feedErrors.some((e) => /19411|rate limit/i.test(e))) {
+        await touchHealth("vf_limited", { errors: feedErrors.length });
       }
     } else {
-      feedErrors = [String(card.reason?.message || card.reason)];
+      feedErrors = ["SportyBet rate limit (bizCode 19411), waiting a few minutes before asking again"];
     }
     if (!fresh.length) {
-      for (const row of storedRows) merge(byId, rowToGame(row), false);
+      let rows = storedRows;
+      if (!rows.length) {
+        try {
+          rows = await sql`
+            SELECT * FROM games
+            WHERE kickoff > ${cutoff} AND league LIKE ${"%Virtual%"}
+              AND last_seen > ${new Date(Date.now() - STALE_MS).toISOString()}
+            ORDER BY kickoff ASC NULLS LAST
+            LIMIT 800`;
+        } catch (e) { dbError = String(e?.message || e); rows = []; }
+        if (rows.length) {
+          stale = true;
+          const newest2 = rows.reduce((t, r) => Math.max(t, seenMs(r)), 0);
+          staleMins = Math.round((Date.now() - newest2) / 60000);
+        }
+      }
+      for (const row of rows) merge(byId, rowToGame(row), false);
     }
+  }
+  if (stale) {
+    // One plain line instead of the raw per-league errors.
+    feedErrors = ["Live feed busy (SportyBet rate limit): showing prices saved " + staleMins + " min ago"];
+  } else if (feedErrors.length > 1) {
+    feedErrors = [...new Set(feedErrors)];
   }
 
   let games = dropClashes([...byId.values()]);
@@ -144,6 +189,7 @@ export default async function handler(req, res) {
     fetchedAt: Date.now(),
     tookMs: Date.now() - started,
     storedInDb: storedRows.length,
+    stale,
     fromLiveFeeds: fresh.length,
     savedThisVisit: saved,
     saveError,
