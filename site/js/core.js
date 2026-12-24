@@ -825,6 +825,9 @@
     var t = until(g.kickoff);
     var tm = el("time", t.cls, (clock(g.kickoff) + (t.text ? " · " + t.text : "")).trim());
     tm.setAttribute("data-kick", g.kickoff || "");
+    if (opts.live) {
+      tm = el("time", "livebadge", "LIVE " + (String(g.played).split(":")[0] || "0") + "' " + g.status + " · " + String(g.score || "0:0").replace(":", " - "));
+    }
     meta.appendChild(tm);
     if (g.league) meta.appendChild(el("span", null, g.league));
     if (r.verdict === "show" && g.bigVsBig) meta.appendChild(el("span", "bigtag", "big v big"));

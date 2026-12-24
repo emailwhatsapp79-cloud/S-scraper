@@ -941,3 +941,9 @@ body.drawer-open { overflow: hidden }
 .live-b.off { opacity: .35; pointer-events: none }
 .livenow { color: #ff6b6b }
 .livenow .live-score { color: inherit; margin-right: 2px }
+
+.livebadge { color: #ff6b6b; font-weight: 700 }
+.modes { display: flex; gap: 8px; margin: 0 0 12px }
+.mode { flex: 1; background: var(--card); color: var(--mute, #8a94a6); border: 1px solid rgba(255,255,255,.08); border-radius: 12px; padding: 9px 0; font: inherit; font-weight: 600 }
+.mode.on { background: var(--go, #3ddc84); color: #06210f; border-color: transparent }
+.mode.live.on { background: #ff6b6b; color: #2a0707 }
