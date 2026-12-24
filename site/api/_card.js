@@ -51,7 +51,7 @@ async function fetchLeague([tid, fallback], base = BASE) {
   return found;
 }
 
-function collectTournaments(data, fallback) {
+export function collectTournaments(data, fallback) {
   const found = [];
   for (const t of data?.tournaments || []) {
     const league = [t.categoryName || fallback, t.name].filter(Boolean).join(" · ");
@@ -62,7 +62,7 @@ function collectTournaments(data, fallback) {
   return found;
 }
 
-function collect(node, found = []) {
+export function collect(node, found = []) {
   if (Array.isArray(node)) { for (const n of node) collect(n, found); return found; }
   if (!node || typeof node !== "object") return found;
   if (node.gameId && node.homeTeamName) found.push(node);

@@ -95,7 +95,7 @@ export default async function handler(req, res) {
   const includeLive = url.searchParams.get("live") === "1";
   const force = url.searchParams.get("force") === "1";
   const cutoff = Date.now() - 2 * 60 * 1000;
-  const seenSince = new Date(Date.now() - 8 * 60 * 1000).toISOString();
+  const seenSince = new Date(Date.now() - 12 * 60 * 1000).toISOString();
 
   let storedRows = [];
   let dbError = null;
@@ -113,12 +113,19 @@ export default async function handler(req, res) {
 
   const newest = storedRows.reduce((t, r) => Math.max(t, seenMs(r)), 0);
   const age = newest ? Date.now() - newest : Infinity;
-  const cached = storedRows.length > 0 && age < (force ? FORCE_MIN_MS : CACHE_MS);
-  let limitedAt = 0;
+  // The GitHub collector (a different network address, not rate-limited) saves the card
+  // every few minutes; while its last save is recent the page uses that and does not ask
+  // SportyBet from Vercel at all.
+  let limitedAt = 0, pushedAt = 0;
   try {
-    const h = await sql`SELECT at FROM health WHERE k = 'vf_limited'`;
-    limitedAt = h[0]?.at ? new Date(h[0].at).getTime() : 0;
+    const h = await sql`SELECT k, at FROM health WHERE k IN ('vf_limited', 'vf_push')`;
+    for (const r of h) {
+      const t = r.at ? new Date(r.at).getTime() : 0;
+      if (r.k === "vf_limited") limitedAt = t; else pushedAt = t;
+    }
   } catch { /* no health table yet */ }
+  const pushFresh = Date.now() - pushedAt < 9 * 60 * 1000;
+  const cached = storedRows.length > 0 && (pushFresh || age < (force ? FORCE_MIN_MS : CACHE_MS));
   const backingOff = Date.now() - limitedAt < BACKOFF_MS;
 
   const byId = new Map();

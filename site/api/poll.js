@@ -8,6 +8,7 @@ import { settleGames, settleFromEvents, countsVF } from "./_results.js";
 import { fetchTTCard, normalise as ttNormalise, storeTT, enrichSettleTT, rebuildPack, settleTTResults } from "./_tt.js";
 import { pullScores24, ingestS24Pages } from "./_s24.js";
 import { githubOk } from "./_oidc.js";
+import { ingestVF, dueResults } from "./_vfpush.js";
 import { rowsFromPage, saveTnRows, pullTnResults } from "./_tn_hist.js";
 import { pullSetka, pullSetkaDays } from "./_setka.js";
 import { rebuildVF } from "./_vf_model.js";
@@ -181,6 +182,23 @@ async function s24Push(req, res) {
   return res.status(200).json(out);
 }
 
+// vFootball card, live games and results read by the GitHub runner (SportyBet rate-limits
+// Vercel's shared address, not GitHub's). GET ?vfdue=1 lists the games that need a result;
+// POST ?vfpush=1 takes the runner's reads. Both are proven by GitHub's signed token.
+async function vfPush(req, res, url) {
+  res.setHeader("Cache-Control", "no-store");
+  let who = null;
+  try { who = await githubOk(req); } catch (e) { logErr("vfpush.auth", e); }
+  if (!who) return res.status(401).json({ ok: false, error: "no" });
+  try {
+    if (url.searchParams.get("vfdue") === "1") return res.status(200).json({ ok: true, ids: await dueResults(40) });
+    if (req.method !== "POST") return res.status(405).json({ ok: false });
+    let body = req.body;
+    if (typeof body === "string") { try { body = JSON.parse(body); } catch { body = null; } }
+    return res.status(200).json(await ingestVF(body));
+  } catch (e) { logErr("vfpush", e); return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 160) }); }
+}
+
 // A year of SportyBet tennis results, fetched by the tn-backfill workflow
 // (raw eventResultList pages), proven by GitHub's signed token.
 async function tnPush(req, res) {
@@ -202,14 +220,15 @@ export default async function handler(req, res) {
   const url = new URL(req.url, "http://x");
   if (url.searchParams.get("eb") === "1") return ebTick(res);
   if (url.searchParams.get("s24push") === "1") return s24Push(req, res);
+  if (url.searchParams.get("vfpush") === "1" || url.searchParams.get("vfdue") === "1") return vfPush(req, res, url);
   if (url.searchParams.get("tnpush") === "1") return tnPush(req, res);
   // vFootball heartbeat from the GitHub timer. Public odds and results only, so
-  // no key — and at most once per 9 minutes, whoever calls it (data budget).
+  // no key — and at most once per 25 minutes, whoever calls it (data budget).
   if (url.searchParams.get("vfpub") === "1") {
     res.setHeader("Cache-Control", "no-store");
     try {
       const [row] = await sql`SELECT at FROM health WHERE k = 'vf'`;
-      if (row && Date.now() - new Date(row.at).getTime() < 9 * 60 * 1000) return res.status(200).json({ ok: true, skipped: true });
+      if (row && Date.now() - new Date(row.at).getTime() < 25 * 60 * 1000) return res.status(200).json({ ok: true, skipped: true });
     } catch { /* first run */ }
     return res.status(200).json(await vfHeartbeat());
   }
