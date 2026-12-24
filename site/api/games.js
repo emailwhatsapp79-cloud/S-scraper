@@ -1,5 +1,6 @@
 // Page reader. Hits SportyBet at most once every couple of minutes;
 // otherwise the stored remaining-day card is returned immediately.
+import { tagBigVsBig } from "./_big.js";
 import { sql, rowToGame, logErr } from "./_db.js";
 import { store } from "./_store.js";
 import { recordPicks } from "./_screen.js";
@@ -132,6 +133,7 @@ export default async function handler(req, res) {
     catch (e) { saveError = String(e?.message || e); }
   }
 
+  await tagBigVsBig(games);
   try { await recordPicks(games); } catch (e) { logErr("games.picks", e); }
 
   res.setHeader("Cache-Control", "no-store");

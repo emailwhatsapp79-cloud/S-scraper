@@ -225,6 +225,9 @@ p { text-wrap: pretty }
 }
 .game.match { background: linear-gradient(180deg, var(--go-dim), var(--card) 42%) }
 .game.hold { background: linear-gradient(180deg, var(--hold-dim), var(--card) 42%) }
+/* Two big teams meeting among the selected games (owner's test): purple, not green. */
+.game.match.bigbig { background: linear-gradient(180deg, rgba(182, 140, 255, 0.20), var(--card) 42%); box-shadow: inset 0 0 0 1px rgba(182, 140, 255, 0.55) }
+.bigtag { color: #B68CFF; font-weight: 700 }
 .row1 { display: flex; align-items: flex-start; gap: 12px }
 .idx {
   flex: 0 0 auto;

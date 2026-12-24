@@ -3,6 +3,7 @@
 import { fetchEvent, scoreOf } from "./_card.js";
 import { sql, rowToGame } from "./_db.js";
 import { loadPrefs } from "./_vault.js";
+import { tagBigVsBig } from "./_big.js";
 
 // Owner's bands (24 Dec): FT favourite from 1.50, other side 3.20+; HT favourite from 1.50,
 // other side ~2x (1.90+); FT double chance on the favourite 1.15-1.40, other side 1.90+.
@@ -78,24 +79,26 @@ async function ensure() {
     won TEXT,
     settled_at TIMESTAMPTZ
   )`;
+  await sql`ALTER TABLE picks ADD COLUMN IF NOT EXISTS big_vs_big BOOLEAN`;
 }
 
 /** Record every matching game as an auto-pick. First sighting wins (odds kept). */
 export async function recordPicks(games, opts = {}) {
   await ensure();
   const cfg = opts.cfg || await loadCfg();
+  await tagBigVsBig(games);
   const rows = [];
   for (const g of games || []) {
     if (!opts.past && !g.upcoming) continue;
     const p = match(g, cfg);
     if (!p) continue;
     rows.push([g.id, g.eventId || null, g.home, g.away, g.league || "",
-               g.kickoff || null, p.selection, p.label, p.price]);
+               g.kickoff || null, p.selection, p.label, p.price, !!g.bigVsBig]);
   }
   if (!rows.length) return 0;
 
   // One bulk insert per 50 rows, not one round-trip per game — this was the poll's 504.
-  const F = 9;
+  const F = 10;
   let recorded = 0;
   for (let i = 0; i < rows.length; i += 50) {
     const chunk = rows.slice(i, i + 50);
@@ -104,7 +107,7 @@ export async function recordPicks(games, opts = {}) {
       return "(" + Array.from({ length: F }, (_, k) => `$${b + k + 1}`).join(",") + ")";
     }).join(",");
     const r = await sql(
-      `INSERT INTO picks (game_id, event_id, home, away, league, kickoff, selection, selection_label, price)
+      `INSERT INTO picks (game_id, event_id, home, away, league, kickoff, selection, selection_label, price, big_vs_big)
        VALUES ${values} ON CONFLICT (game_id) DO NOTHING RETURNING game_id`,
       chunk.flat());
     recorded += r.length;
@@ -159,6 +162,7 @@ export function shapePick(p) {
     status: p.match_status || "", setScore: p.set_score || "",
     ft: p.ft_home == null ? null : { home: p.ft_home, away: p.ft_away },
     won: p.won == null ? null : p.won === "yes",
+    bigVsBig: p.big_vs_big === true,
     settledAt: p.settled_at,
   };
 }
