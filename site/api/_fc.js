@@ -2,6 +2,7 @@
 // The password is hashed in memory for the login call and never stored.
 import { createHash, randomBytes, createCipheriv, createDecipheriv, createPublicKey, publicEncrypt, constants } from "crypto";
 import { fetchEvent, fetchEventChecked, FOOTBALL_BASE, BASE } from "./_card.js";
+import { sql } from "./_db.js";
 
 export const HOST = "https://www.football.com";
 export const DAY_MS = 24 * 60 * 60 * 1000;
@@ -585,6 +586,24 @@ export function quote(ev, selection, hint = {}) {
   };
 }
 
+const tennisLeg = (leg) => leg.sport === "tn";
+
+/** The price the collector saved for a virtual game that has not started, in the shape priceLeg returns. */
+async function savedPrice(leg) {
+  try {
+    if (!leg.marketId || !leg.outcomeId || !(leg.gameId || leg.eventId)) return null;
+    const col = { "1": "ft_home", X: "ft_draw", "2": "ft_away", "1X": "dc_1x", "12": "dc_12", X2: "dc_x2" }[leg.selection];
+    if (!col) return null;
+    const rows = await sql`SELECT event_id, ft_home, ft_draw, ft_away, dc_1x, dc_12, dc_x2, last_seen FROM games
+      WHERE (game_id = ${String(leg.gameId || "")} OR event_id = ${String(leg.eventId || "")})
+        AND kickoff > ${Date.now() + 60000} AND last_seen > now() - interval '15 minutes' LIMIT 1`;
+    const price = Number(rows[0] && rows[0][col]);
+    if (!(price > 1)) return null;
+    return { ...leg, eventId: rows[0].event_id || leg.eventId, sportId: SPORT_ID, marketId: String(leg.marketId), outcomeId: String(leg.outcomeId),
+      specifier: leg.specifier || "", product: "3", price, probability: leg.probability || "", fromSaved: true };
+  } catch { return null; }
+}
+
 export async function priceLeg(leg, book, opts = {}) {
   const sporty = book === "sporty";
   const label = sporty ? "SportyBet" : "Football.com";
@@ -612,6 +631,12 @@ export async function priceLeg(leg, book, opts = {}) {
   if (!q && sporty && !tt && !eb && !score && (leg.selection === "1" || leg.selection === "2")) {
     ev = await get({ marketId: "186" });
     q = quote(ev, leg.selection, { outcomeId: leg.outcomeId, sport: leg.sport });
+  }
+  if (!q && couldNotCheck && opts.keep && sporty && !tt && !eb && !score && !goal && !tennisLeg(leg)) {
+    // SportyBet is busy: for a game that has not started, the price the collector saved a
+    // few minutes ago is good enough to show on the slip (placing still checks live).
+    const saved = await savedPrice(leg);
+    if (saved) return saved;
   }
   if (!q && couldNotCheck) {
     throw Object.assign(new Error(`${leg.home} v ${leg.away} could not be checked right now (${label} is busy). Try again in a minute.`), { busy: true });

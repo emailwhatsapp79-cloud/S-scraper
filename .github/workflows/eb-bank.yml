@@ -64,7 +64,7 @@ jobs:
             # vFootball card, live scores and results every 10 minutes
             if [ "$now" -ge "$next_vf" ]; then
               curl -sS --max-time 40 -o /dev/null "https://vfootball-screener.vercel.app/api/poll?vfpub=1" || true
-              next_vf=$((now + 600))
+              next_vf=$((now + 1800))
             fi
             resp=$(curl -sS --max-time 55 "https://vfootball-screener.vercel.app/api/poll?eb=1" || true)
             echo "$resp"
